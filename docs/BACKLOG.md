@@ -6,21 +6,22 @@ Product direction and planned work for Math Practice. Target audience: the gener
 
 | Phase | Status | Scope |
 |---|---|---|
-| 1. Bug fixes & foundation | Done (branch `phase-1-foundation`) | Deadline-based timer, Summary by URL id, typed storage layer, extracted + tested problem generator, ESLint/Vitest, uncapped history |
+| 1. Bug fixes & foundation | Done (merged in PR #2) | Deadline-based timer, Summary by URL id, typed storage layer, extracted + tested problem generator, ESLint/Vitest, uncapped history |
 | ~~2. Installable / offline (PWA)~~ | Dropped | — |
-| 3. Engagement | Next | Daily streaks, daily goals/logins, achievements |
-| 4. Backend, accounts & sync | Planned | Python backend, Google sign-in, cloud sync, problem analytics |
+| 4. Backend, accounts & sync | Next (`docs/BACKEND_PLAN.md`) | Python backend on Hetzner, Google sign-in, cloud sync, problem analytics |
+| 3. Engagement | After Phase 4 | Daily streaks, daily goals/logins, achievements (computed server-side) |
 
 ## Decisions
 
-- **Backend: Python with FastAPI, together with Supabase.**
-  - Supabase provides Postgres and authentication (Google sign-in is supported via `signInWithOAuth({ provider: 'google' })`).
-  - FastAPI handles custom logic: problem batches, attempt ingestion, analytics, streak/achievement rules. It verifies Supabase-issued JWTs instead of running its own auth.
-  - FastAPI needs separate hosting (e.g. Render, Fly.io, Railway); GitHub Pages only serves the static frontend. Free tiers may sleep, which causes slow first requests.
-  - Keep TypeScript types in sync with the API by generating them from FastAPI's OpenAPI schema.
+- **Backend: Python with FastAPI and PostgreSQL, self-hosted on one Hetzner Cloud VPS** (decided 2026-12-13, replacing the earlier Supabase plan). Step-by-step plan: `docs/BACKEND_PLAN.md`.
+  - **Stack:** Docker Compose runs Caddy (HTTPS), FastAPI and Postgres. Only ports 80 and 443 are public; Postgres is internal only.
+  - **Sign-in is our own:** Google Identity Services gives the browser an ID token, and FastAPI verifies it and issues its own short-lived access JWT plus a rotating refresh token.
+  - **Frontend:** stays on GitHub Pages. The API lives at `api.<domain>`.
+  - **Responsibilities:** we own backups (nightly `pg_dump` plus Hetzner Backups), OS updates and monitoring.
+  - **API types:** generated into TypeScript from FastAPI's OpenAPI schema.
 - **The game loop stays in TypeScript in the browser.** No network calls during a timed session. The local generator (`src/lib/problems.ts`) remains the fallback when the backend is unreachable.
 - **All persistence goes through `src/lib/storage.ts`**, so switching from localStorage to the API only changes that module.
-- Accounts should be optional: the app works without logging in, and the first sign-in uploads local history.
+- **Accounts are required.** You must sign in with Google to practice. Local history was only a temporary solution: the server is the source of truth, and localStorage only holds a per-user cache and an outbox of sessions not yet uploaded. Existing local history is not migrated.
 
 ## Idea: server-generated sessions with canonical problem IDs
 
@@ -51,7 +52,7 @@ Record per attempt: problem key, user, answer typed, correct (yes/no), response 
 
 ### Suggested path
 1. Before the backend exists: add canonical keys, feature tags and a per-attempt log to the client (`problems.ts` / `storage.ts`).
-2. With the backend: upload attempts and aggregate stats in FastAPI and Supabase.
+2. With the backend: upload attempts and aggregate stats in FastAPI and Postgres.
 3. Later: move problem selection to the server to target each user's weak spots.
 
 ## Backlog
